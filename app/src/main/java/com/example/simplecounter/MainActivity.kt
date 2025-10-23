@@ -27,18 +27,19 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.simplecounter.ui.theme.CounterViewModel
 import com.example.simplecounter.ui.theme.SimplecounterTheme
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,8 +47,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SimplecounterTheme {
+                val viewModel: CounterViewModel = viewModel()
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     App(
+                        viewModel = viewModel,
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
@@ -57,17 +60,21 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun App(modifier: Modifier = Modifier) {
-    var click = rememberSaveable { mutableIntStateOf(0) }
-//    For Snackbar
+fun App(
+    viewModel: CounterViewModel,
+    modifier: Modifier = Modifier
+) {
+    val uiState by viewModel.counterUiState.collectAsState()
     val snackBarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-//    for Toast
-//    val context = LocalContext.current
+    LaunchedEffect(uiState.snackBarMessage) {
+        uiState.snackBarMessage?.let { message ->
+            snackBarHostState.showSnackbar(message)
+            viewModel.clearSnackBar()
+        }
+    }
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackBarHostState) }
-    ) {
-        innerPadding ->
+    ) { innerPadding ->
         Column(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -78,11 +85,11 @@ fun App(modifier: Modifier = Modifier) {
             Text(text = "Button Clicker")
             Spacer(modifier = modifier.height(10.dp))
             Text(
-                text = "${click.intValue}",
+                text = "${uiState.count}",
                 style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 100.sp)
             )
             Spacer(modifier = modifier.height(5.dp))
-            MyButton(click.intValue, onClick = { click.intValue++ })
+            MyButton(uiState.count, onClick = { viewModel.up() })
             Spacer(modifier = modifier.height(5.dp))
             Row(
                 horizontalArrangement = Arrangement.Center,
@@ -93,7 +100,7 @@ fun App(modifier: Modifier = Modifier) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = modifier.weight(.1f)
                 ) {
-                    DaladaReset { click.intValue = 0 }
+                    DaladaReset { viewModel.reset() }
                 }
 //            Spacer(modifier = modifier.width(10.dp))
                 Column(
@@ -101,15 +108,7 @@ fun App(modifier: Modifier = Modifier) {
                     modifier = modifier.weight(.1f)
                 ) {
                     DaladaDown {
-                        if (click.intValue <= 0) {
-                            click.intValue = 0
-                            scope.launch {
-                                snackBarHostState.showSnackbar("You can't go below zero!")
-                            }
-//                            Toast.makeText(context, "You can't go below zero!", Toast.LENGTH_SHORT).show()
-                        } else {
-                            click.intValue--
-                        }
+                        viewModel.down()
                     }
                 }
 
